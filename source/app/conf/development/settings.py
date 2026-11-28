@@ -13,6 +13,7 @@ SECRET_KEY = 'NhfTvayqggTBPswCXXhWaN69HuglgZIkM'
 
 DEBUG = True
 ALLOWED_HOSTS = ['192.168.43.201','127.0.0.1','192.168.225.42']
+MARKET_SYMBOL = os.environ.get('MARKET_SYMBOL', 'TATASTEEL.NS')
 
 SITE_ID = 1
 
@@ -24,6 +25,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'django.contrib.sites',
+    'django.contrib.humanize',
 
     # Vendor apps
     'bootstrap4',

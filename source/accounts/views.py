@@ -510,12 +510,15 @@ import csv
 
 
 
-import numpy as np
-from sklearn.svm import SVR
-
-
 def predictStockPrice(request):
     if request.method == "POST":
+        try:
+            import numpy as np
+            from sklearn.svm import SVR
+        except ImportError:
+            messages.error(request, 'Price forecasting requires NumPy and scikit-learn.')
+            return redirect('accounts:profile')
+
         curdat=request.POST.get('txtdate')
         print(curdat)
         fs=FileSystemStorage()
@@ -623,6 +626,13 @@ def predictStockPrice(request):
 
 def predictStockPriceDataset(request):
     if request.method == "POST" and request.FILES['documents']:
+        try:
+            import numpy as np
+            from sklearn.svm import SVR
+        except ImportError:
+            messages.error(request, 'Dataset forecasting requires NumPy and scikit-learn.')
+            return redirect('accounts:upload')
+
         curdat=request.POST.get('txtdate')
         fs = FileSystemStorage()
         # to save in db
