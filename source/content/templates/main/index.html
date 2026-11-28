@@ -1,17 +1,151 @@
 {% extends 'layouts/default/page.html' %}
-
-{% load i18n %}
+{% load static humanize %}
 
 {% block content %}
+<main class="market-dashboard">
+    <div class="dashboard-heading">
+        <div>
+            <p class="eyebrow">MARKET INTELLIGENCE <span class="eyebrow-dot"></span> NSE · INDIA</p>
+            <h1>Market overview</h1>
+            <p class="dashboard-subtitle">A clear view of price action, liquidity, and data health.</p>
+        </div>
+        <div class="dataset-badge"><span class="status-dot"></span> Historical sample · Not live</div>
+    </div>
 
-    {% if request.user.is_authenticated %}
-
-        {% trans 'Welcome ' %} <b>{{ request.user.first_name }}!</b>.
-
+    {% if data_error %}
+        <section class="data-error" role="alert">
+            <strong>Market data unavailable</strong>
+            <p>{{ data_error }}</p>
+        </section>
     {% else %}
+        <section class="security-heading" aria-label="Selected security">
+            <div class="security-monogram">TS</div>
+            <div>
+                <h2>Tata Steel BSL</h2>
+                <p>NSE: TATASTLBSL <span class="separator">/</span> Materials <span class="separator">/</span> INR</p>
+            </div>
+            <div class="latest-quote">
+                <span>Last recorded close</span>
+                <strong>₹{{ latest.close|floatformat:2 }}</strong>
+                <span class="{% if change_positive %}positive{% else %}negative{% endif %}">
+                    {% if change_positive %}+{% endif %}{{ change_percent|floatformat:2 }}% <span class="quote-period">vs. prior session</span>
+                </span>
+            </div>
+        </section>
 
-        {% trans 'You are a guest.' %}
+        <section class="metric-grid" aria-label="Key market metrics">
+            <article class="metric-card">
+                <div class="metric-label">Latest close <span class="metric-icon">₹</span></div>
+                <div class="metric-value">₹{{ latest.close|floatformat:2 }}</div>
+                <div class="metric-foot">Recorded {{ latest.date_display }}</div>
+            </article>
+            <article class="metric-card">
+                <div class="metric-label">Session change <span class="metric-icon">↗</span></div>
+                <div class="metric-value {% if change_positive %}positive{% else %}negative{% endif %}">
+                    {% if change_positive %}+{% endif %}{{ change_percent|floatformat:2 }}%
+                </div>
+                <div class="metric-foot">Compared with previous close</div>
+            </article>
+            <article class="metric-card">
+                <div class="metric-label">Average daily volume <span class="metric-icon">▥</span></div>
+                <div class="metric-value">{{ average_volume|floatformat:0|intcomma }}</div>
+                <div class="metric-foot">Shares per session · sample period</div>
+            </article>
+            <article class="metric-card">
+                <div class="metric-label">Observed range <span class="metric-icon">↕</span></div>
+                <div class="metric-value">₹{{ period_low|floatformat:2 }} <span class="range-divider">—</span> ₹{{ period_high|floatformat:2 }}</div>
+                <div class="metric-foot">Low to high · sample period</div>
+            </article>
+        </section>
 
+        <section class="analysis-grid">
+            <article class="panel price-panel">
+                <div class="panel-heading">
+                    <div>
+                        <p class="eyebrow">PRICE &amp; VOLUME</p>
+                        <h3>Historical performance</h3>
+                    </div>
+                    <div class="range-switch" role="group" aria-label="Chart range">
+                        <button type="button" data-range="5" aria-pressed="false">1W</button>
+                        <button type="button" data-range="22" class="selected" aria-pressed="true">1M</button>
+                        <button type="button" data-range="66" aria-pressed="false">3M</button>
+                        <button type="button" data-range="all" aria-pressed="false">All</button>
+                    </div>
+                </div>
+                <div class="chart-legend"><span class="legend-line"></span> Closing price <span class="legend-volume"></span> Volume</div>
+                <div class="chart-wrap">
+                    <svg id="price-chart" class="price-chart" viewBox="0 0 1000 300" role="img" aria-label="Historical closing price chart"></svg>
+                </div>
+                <div id="volume-chart" class="volume-chart" aria-hidden="true"></div>
+                <div class="chart-axis-caption"><span id="chart-start"></span><span id="chart-end"></span></div>
+            </article>
+
+            <aside class="panel quality-panel">
+                <div class="panel-heading">
+                    <div>
+                        <p class="eyebrow">DATA OPERATIONS</p>
+                        <h3>Source health</h3>
+                    </div>
+                    <span class="validated-pill"><span class="status-dot"></span> Validated</span>
+                </div>
+                <div class="quality-source">
+                    <span class="source-icon">CSV</span>
+                    <div><strong>NSE historical feed</strong><span>Local sample dataset</span></div>
+                </div>
+                <div class="quality-list">
+                    <div><span>Records processed</span><strong>{{ record_count }}</strong></div>
+                    <div><span>Schema checks</span><strong class="quality-pass">Passed</strong></div>
+                    <div><span>Duplicate dates</span><strong>0</strong></div>
+                    <div><span>Coverage</span><strong>{{ first_date }} – {{ last_date }}</strong></div>
+                </div>
+                <div class="quality-note">This project dataset is a historical example. It is not a real-time feed and should not be used for trading decisions.</div>
+            </aside>
+        </section>
+
+        <section class="panel records-panel">
+            <div class="panel-heading records-heading">
+                <div>
+                    <p class="eyebrow">MARKET DATA</p>
+                    <h3>Daily trading activity</h3>
+                </div>
+                <div class="table-actions">
+                    <label class="table-search">
+                        <span class="visually-hidden">Search market records</span>
+                        <input id="record-search" type="search" placeholder="Search date…" autocomplete="off">
+                    </label>
+                    <a class="export-button" href="{% url 'market_data_export' %}"><span aria-hidden="true">↓</span> Export CSV</a>
+                </div>
+            </div>
+            <div class="table-scroll">
+                <table class="market-table">
+                    <thead>
+                        <tr><th scope="col">Trading date</th><th scope="col">Open</th><th scope="col">High</th><th scope="col">Low</th><th scope="col">Close</th><th scope="col">Volume</th><th scope="col">Turnover (₹ Lacs)</th></tr>
+                    </thead>
+                    <tbody id="record-rows">
+                        {% for row in market_rows %}
+                        <tr data-date="{{ row.date_display|lower }} {{ row.date_iso }}">
+                            <td class="table-date">{{ row.date_display }}</td>
+                            <td>₹{{ row.open|floatformat:2 }}</td>
+                            <td>₹{{ row.high|floatformat:2 }}</td>
+                            <td>₹{{ row.low|floatformat:2 }}</td>
+                            <td class="table-close">₹{{ row.close|floatformat:2 }}</td>
+                            <td>{{ row.volume|intcomma }}</td>
+                            <td>{{ row.turnover|floatformat:2|intcomma }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                <p id="empty-search" class="empty-search" hidden>No records match that date.</p>
+            </div>
+            <div class="table-footer">Showing <strong>{{ record_count }}</strong> historical sessions · Most recent first</div>
+        </section>
+        {{ chart_rows|json_script:"market-chart-data" }}
     {% endif %}
+</main>
+{% endblock %}
 
+{% block scripts %}
+{% if not data_error %}
+<script src="{% static 'js/market-dashboard.js' %}"></script>
+{% endif %}
 {% endblock %}

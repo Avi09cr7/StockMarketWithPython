@@ -1,77 +1,45 @@
-# Simple Django Login and Registration
+# Northstar Market Intelligence
 
-An example of Django project with basic user functionality.
+A Django-based market analytics prototype for exploring historical securities data. The dashboard turns the included NSE Tata Steel BSL sample into a compact analyst workspace with price and liquidity indicators, a responsive historical chart, source-health checks, searchable daily records, and CSV export.
 
-## Screenshots
+## What it demonstrates
 
-| Log In | Create an account | Authorized page |
-| -------|--------------|-----------------|
-| <img src="./screenshots/login.png" width="200"> | <img src="./screenshots/create_an_account.png" width="200"> | <img src="./screenshots/authorized_page.png" width="200"> |
+- A market overview built from validated OHLC, volume, and turnover records.
+- Session return, sample-period price range, and average daily volume calculations.
+- An interactive price-and-volume chart with 1-week, 1-month, 3-month, and full-sample views.
+- A searchable daily market-data table and downloadable CSV export.
+- Basic data-quality safeguards for schema, numeric values, duplicate dates, and price ranges.
+- Existing Django account flows, including registration, sign-in, and profile management.
 
-| Password reset | Set new password | Password change |
-| ---------------|------------------|-----------------|
-| <img src="./screenshots/password_reset.png" width="200"> | <img src="./screenshots/set_new_password.png" width="200"> | <img src="./screenshots/password_change.png" width="200"> |
+## Data notice
 
-## Functionality
+The bundled `NSE-TATASTLBSL.csv` file is a small historical sample from 2018–2019. The dashboard labels it as historical and not live. It is an example dataset for analysis and software demonstration, not investment advice or a trading signal.
 
-- Log in
-    - via username & password
-    - via email & password
-    - via email or username & password
-    - with a remember me checkbox (optional)
-- Create an account
-- Log out
-- Profile activation via email
-- Reset password
-- Remind a username
-- Resend an activation code
-- Change password
-- Change email
-- Change profile
-- Multilingual: English, Russian, and Simplified Chinese
+The application currently reads the sample from `source/content/media/NSE-TATASTLBSL.csv`. Replace it with a CSV using the same column names and data types to explore another history. The `data/` directory also contains the original project datasets.
 
+## Run locally
 
-## Installing
+The project uses the dependency versions declared in `Pipfile` and expects a compatible Python environment.
 
-### Clone the project
-
-```
-https://github.com/Avi09cr7/StockMarketWithPython
-```
-
-### Install dependencies & activate virtualenv
-
-```
+```bash
 pip install pipenv
-
 pipenv install
 pipenv shell
-```
-
-### Configure the settings (connection to the database, connection to an SMTP server, and other options)
-
-1. Edit `source/app/conf/development/settings.py` if you want to develop the project.
-
-2. Edit `source/app/conf/production/settings.py` if you want to run the project in production.
-
-### Apply migrations
-
-```
 python source/manage.py migrate
-```
-
-### Collect static files (only on a production server)
-
-```
-python source/manage.py collectstatic
-```
-
-### Running
-
-#### A development server
-
-Just run this command:
-
-```
 python source/manage.py runserver
 ```
+
+Open `http://127.0.0.1:8000/` to view the dashboard. Run the focused market-data tests with:
+
+```bash
+python source/manage.py test main
+```
+
+## Project layout
+
+- `source/main/` — dashboard view, market-data validation, CSV export, and tests.
+- `source/content/templates/main/` — dashboard and application templates.
+- `source/content/assets/` — dashboard styling and browser-side chart interactions.
+- `source/content/media/` — bundled historical sample data.
+
+This is a prototype, not a production market-data platform. A production deployment would need an authenticated and monitored market-data provider, operational database, access controls, observability, and deployment settings appropriate to its environment.
