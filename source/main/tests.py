@@ -10,6 +10,7 @@ from .market_data import (
     MarketDataError,
     _chart_url,
     _parse_chart_response,
+    _rank_sector_snapshots,
     build_model_scenario,
 )
 from .views import export_market_data, market_data_api
@@ -115,6 +116,39 @@ class MarketDataTests(SimpleTestCase):
             rows[-1]['close'] * (1 + scenario['projected_return_percent'] / 100),
         )
 
+    def test_sector_ranking_uses_aggregate_market_cap_and_keeps_five_stocks(self):
+        snapshots = []
+        market_caps = {
+            'Financial Services': [100, 90, 80, 70, 60, 50],
+            'Technology': [200, 150, 100, 50, 40],
+            'Healthcare': [100, 100, 100, 100, 100],
+            'Energy': [90, 90, 90, 90, 90],
+            'Industrials': [80, 80, 80, 80, 80],
+            'Real Estate': [1, 2, 3, 4, 5],
+        }
+        for sector_name, caps in market_caps.items():
+            quotes = [{
+                'symbol': '{}{}.NS'.format(sector_name[:3].upper(), index),
+                'longName': '{} Company {}'.format(sector_name, index),
+                'marketCap': cap * 10000000,
+                'regularMarketPrice': 100 + index,
+                'regularMarketChangePercent': 0.5,
+            } for index, cap in enumerate(caps)]
+            snapshots.append({
+                'name': sector_name,
+                'total': len(quotes),
+                'quotes': quotes,
+            })
+
+        rankings = _rank_sector_snapshots(snapshots)
+
+        self.assertEqual(len(rankings), 5)
+        self.assertEqual(rankings[0]['name'], 'Technology')
+        self.assertEqual(rankings[0]['market_cap_crore'], 540)
+        self.assertEqual(len(rankings[0]['stocks']), 5)
+        self.assertEqual(rankings[0]['stocks'][0]['market_cap_crore'], 200)
+        self.assertNotIn('Real Estate', [sector['name'] for sector in rankings])
+
     def test_live_api_returns_dashboard_without_export_history(self):
         dashboard = {
             'price': 100,
@@ -122,11 +156,20 @@ class MarketDataTests(SimpleTestCase):
             'market_rows': [],
             'export_rows': [{'date_iso': '2024-01-01'}],
         }
-        with patch('main.views._dashboard_or_error', return_value=dashboard):
+        with patch('main.views._dashboard_or_error', return_value=dashboard), patch(
+                'main.views._sector_rankings_or_error',
+                return_value=(
+                    {'sectors': [], 'updated_at': 'Today'},
+                    'Yahoo Finance sector rankings are temporarily unavailable.',
+                ),
+        ):
             response = market_data_api(self.request_factory.get('/market-data/api/'))
 
         self.assertEqual(response.status_code, 200)
-        self.assertNotIn('export_rows', json.loads(response.content.decode('utf-8')))
+        data = json.loads(response.content.decode('utf-8'))
+        self.assertNotIn('export_rows', data)
+        self.assertEqual(data['updated_at'], 'Today')
+        self.assertIn('sector rankings', data['sector_error'])
         self.assertEqual(response['Cache-Control'], 'no-store')
 
     def test_live_api_reports_provider_failure(self):

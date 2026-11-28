@@ -357,3 +357,34 @@ a { color: inherit; }
     .model-levels { gap: 6px; }
     .model-levels > div { padding: 9px 7px; }
 }
+
+.sectors-panel { margin-bottom: 15px; }
+.sectors-heading { align-items: flex-start; margin-bottom: 17px; }
+.sector-updated { padding-top: 5px; color: var(--muted); font-size: 10px; white-space: nowrap; }
+.sector-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.sector-card { min-width: 0; padding: 14px; border: 1px solid #e8eef0; border-radius: 8px; background: #fcfdfd; }
+.sector-card-heading { display: flex; align-items: flex-start; gap: 10px; padding-bottom: 11px; border-bottom: 1px solid #edf1f3; }
+.sector-rank { display: grid; width: 26px; height: 26px; flex: 0 0 26px; place-items: center; border-radius: 6px; color: var(--accent); background: var(--accent-soft); font-size: 10px; font-weight: 750; }
+.sector-card-heading h4 { margin: 1px 0 4px; color: var(--navy); font-size: 12px; font-weight: 700; }
+.sector-card-heading p { margin: 0; color: var(--muted); font-size: 9px; }
+.sector-stock-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.sector-stock-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 53px; padding: 8px 0; border-bottom: 1px solid #f0f3f5; }
+.sector-stock-list li:last-child { border-bottom: 0; }
+.sector-stock-name { min-width: 0; display: grid; gap: 3px; }
+.sector-stock-name strong { overflow: hidden; color: #405563; font-size: 10px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.sector-stock-name small, .sector-stock-metrics small { color: #8a98a2; font-size: 9px; }
+.sector-stock-metrics { display: grid; flex: 0 0 auto; grid-template-columns: auto auto; column-gap: 8px; align-items: baseline; text-align: right; }
+.sector-stock-metrics > strong { color: var(--navy); font-size: 10px; font-weight: 700; }
+.sector-stock-metrics .stock-market-cap { grid-column: 1 / -1; color: #87959f; }
+.sector-footnote, .sector-empty { margin: 12px 0 0; color: #87959f; font-size: 9px; line-height: 1.5; }
+.sector-error { margin: 0; padding: 11px 12px; border: 1px solid #f0d7d7; border-radius: 6px; color: #963f42; background: #fff8f8; font-size: 11px; }
+
+@media (max-width: 900px) {
+    .sector-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 680px) {
+    .sectors-heading { align-items: flex-start; }
+    .sector-grid { grid-template-columns: 1fr; }
+    .sector-updated { max-width: 135px; text-align: right; white-space: normal; }
+}

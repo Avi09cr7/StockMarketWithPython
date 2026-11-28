@@ -10,12 +10,13 @@ A Django market-analytics dashboard that combines Yahoo Finance daily history, c
 - Manual and periodic same-origin refresh; server-side responses are cached for 60 seconds.
 - A dependency-free ridge-regression scenario based on lagged price returns, moving averages, volatility, and volume.
 - Chronological holdout directional accuracy and mean absolute return error, with overlapping training/test target windows excluded.
+- Default sector overview ranks Indian NSE listings in Yahoo Finance's 11 sector classifications by aggregate reported market capitalization, then shows the five largest stocks in each of the top five sectors.
 
 ## Data and model limitations
 
-The default symbol is `TATASTEEL.NS`. Set `MARKET_SYMBOL` in the environment to use a different Yahoo Finance symbol. The dashboard fetches two years of daily data from Yahoo Finance's unofficial chart endpoint; it does not use a paid or authenticated market-data feed. Quotes may be delayed, the endpoint can change, and the dashboard reports an explicit error rather than silently reverting to bundled historical data.
+The default symbol is `TATASTEEL.NS`. Set `MARKET_SYMBOL` in the environment to use a different Yahoo Finance symbol. The dashboard fetches two years of daily data from Yahoo Finance's unofficial chart endpoint and market-cap rankings from its unofficial screener endpoint. The 25-stock sector overview uses NSE-listed equities classified into Yahoo Finance's standard sectors; aggregate market caps include all returned listings with reported market caps. Per-symbol dashboard data is cached for 60 seconds and sector rankings/quotes for five minutes. This is not a paid or authenticated market-data feed. Quotes may be delayed, the endpoints can change, and the dashboard reports explicit errors rather than silently reverting to bundled historical data.
 
-The model's projected five-session return is a statistical scenario, not a price guarantee. The displayed buy-at reference is the latest available quote; the modelled sell-at price applies the estimated return to that reference. The signal is thresholded against holdout error. These outputs are illustrative, non-personalized information—not investment advice or a recommendation to transact. The application does not place trades.
+The model's projected five-session return is a statistical scenario, not a price guarantee. The displayed buy-at reference is the latest available quote; the modelled sell-at price applies the estimated return to that reference. The signal is thresholded against holdout error. These outputs are illustrative, non-personalized information—not investment advice or a recommendation to transact. Sector categories and market-cap coverage depend on Yahoo Finance's data and classifications. The application does not place trades.
 
 The backtest is a single chronological holdout, not a complete investment strategy simulation. Its metrics do not account for transaction costs, slippage, dividends, survivorship bias, or regime changes and do not establish future performance. Validate the feed, model, and deployment controls before using the prototype for company decisions.
 

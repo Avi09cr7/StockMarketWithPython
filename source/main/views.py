@@ -5,7 +5,7 @@ from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.views.generic import TemplateView
 
-from .market_data import MarketDataError, get_live_dashboard
+from .market_data import MarketDataError, get_live_dashboard, get_sector_rankings
 
 
 EXPORT_COLUMNS = (
@@ -23,13 +23,23 @@ def _dashboard_or_error():
     return get_live_dashboard(settings.MARKET_SYMBOL)
 
 
+def _sector_rankings_or_error():
+    try:
+        return get_sector_rankings(), None
+    except MarketDataError as error:
+        return {'sectors': [], 'updated_at': ''}, str(error)
+
+
 def index(request):
     try:
         dashboard = _dashboard_or_error()
     except MarketDataError as error:
         return render(request, 'main/index.html', {'data_error': str(error)})
+    sector_data, sector_error = _sector_rankings_or_error()
     template_dashboard = dict(dashboard)
     template_dashboard.pop('export_rows', None)
+    template_dashboard.update(sector_data)
+    template_dashboard['sector_error'] = sector_error
     return render(request, 'main/index.html', {'dashboard': template_dashboard})
 
 
@@ -41,6 +51,9 @@ def market_data_api(request):
 
     response_data = dict(dashboard)
     response_data.pop('export_rows', None)
+    sector_data, sector_error = _sector_rankings_or_error()
+    response_data.update(sector_data)
+    response_data['sector_error'] = sector_error
     response = JsonResponse(response_data)
     response['Cache-Control'] = 'no-store'
     return response

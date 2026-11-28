@@ -1,10 +1,12 @@
+from concurrent.futures import ThreadPoolExecutor
+from http.cookiejar import CookieJar
 import json
 import math
 import os
 from datetime import datetime
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote
-from urllib.request import Request, urlopen
+from urllib.parse import quote, urlencode
+from urllib.request import HTTPCookieProcessor, Request, build_opener, urlopen
 
 from django.core.cache import cache
 
@@ -12,9 +14,27 @@ from django.core.cache import cache
 HORIZON_SESSIONS = 5
 HISTORY_RANGE = '2y'
 CACHE_SECONDS = 60
+SECTOR_CACHE_SECONDS = 300
 FEATURE_LOOKBACK = 50
 MIN_TRAINING_SAMPLES = 50
 YAHOO_CHART_URL = 'https://query1.finance.yahoo.com/v8/finance/chart/{}'
+YAHOO_COOKIE_URL = 'https://fc.yahoo.com'
+YAHOO_CRUMB_URL = 'https://query1.finance.yahoo.com/v1/test/getcrumb'
+YAHOO_SCREENER_URL = 'https://query1.finance.yahoo.com/v1/finance/screener'
+YAHOO_SECTORS = (
+    'Basic Materials',
+    'Communication Services',
+    'Consumer Cyclical',
+    'Consumer Defensive',
+    'Energy',
+    'Financial Services',
+    'Healthcare',
+    'Industrials',
+    'Real Estate',
+    'Technology',
+    'Utilities',
+)
+SCREENER_PAGE_SIZE = 250
 
 
 class MarketDataError(Exception):
@@ -332,6 +352,182 @@ def _chart_url(symbol):
         YAHOO_CHART_URL.format(quote(symbol, safe='')),
         HISTORY_RANGE,
     )
+
+
+def _yahoo_screener_session():
+    cookie_jar = CookieJar()
+    opener = build_opener(HTTPCookieProcessor(cookie_jar))
+    headers = {
+        'Accept': 'application/json',
+        'User-Agent': 'Mozilla/5.0 (compatible; MarketIntelligenceDashboard/1.0)',
+    }
+    try:
+        try:
+            with opener.open(Request(YAHOO_COOKIE_URL, headers=headers), timeout=10):
+                pass
+        except HTTPError as error:
+            if error.code != 404:
+                raise
+
+        with opener.open(Request(YAHOO_CRUMB_URL, headers=headers), timeout=10) as response:
+            crumb = response.read().decode('utf-8').strip()
+    except (HTTPError, URLError, TimeoutError, OSError, UnicodeDecodeError):
+        raise MarketDataError('Yahoo Finance sector rankings are temporarily unavailable.')
+
+    cookies = '; '.join(
+        '{}={}'.format(cookie.name, cookie.value)
+        for cookie in cookie_jar
+    )
+    if not crumb or not cookies:
+        raise MarketDataError('Yahoo Finance sector rankings are temporarily unavailable.')
+    return crumb, cookies
+
+
+def _fetch_sector_page(sector, offset, crumb, cookies):
+    query = {
+        'operator': 'AND',
+        'operands': [
+            {'operator': 'EQ', 'operands': ['region', 'in']},
+            {'operator': 'EQ', 'operands': ['quoteType', 'EQUITY']},
+            {'operator': 'EQ', 'operands': ['exchange', 'NSI']},
+            {'operator': 'EQ', 'operands': ['sector', sector]},
+        ],
+    }
+    body = json.dumps({
+        'offset': offset,
+        'size': SCREENER_PAGE_SIZE,
+        'sortField': 'intradaymarketcap',
+        'sortType': 'DESC',
+        'quoteType': 'EQUITY',
+        'query': query,
+    }).encode('utf-8')
+    url = '{}?{}'.format(YAHOO_SCREENER_URL, urlencode({
+        'formatted': 'false',
+        'lang': 'en-US',
+        'region': 'IN',
+        'crumb': crumb,
+        'corsDomain': 'finance.yahoo.com',
+    }))
+    request = Request(url, data=body, headers={
+        'Accept': 'application/json',
+        'Content-Type': 'application/json',
+        'Cookie': cookies,
+        'User-Agent': 'Mozilla/5.0 (compatible; MarketIntelligenceDashboard/1.0)',
+    }, method='POST')
+    try:
+        with urlopen(request, timeout=15) as response:
+            payload = json.loads(response.read().decode('utf-8'))
+    except (HTTPError, URLError, TimeoutError, OSError, ValueError, UnicodeDecodeError):
+        raise MarketDataError('Yahoo Finance sector rankings are temporarily unavailable.')
+
+    try:
+        result = payload['finance']['result'][0]
+        total = int(result['total'])
+        quotes = result['quotes']
+    except (KeyError, IndexError, TypeError, ValueError):
+        raise MarketDataError('Yahoo Finance returned incomplete sector-ranking data.')
+    if not isinstance(quotes, list):
+        raise MarketDataError('Yahoo Finance returned incomplete sector-ranking data.')
+    return total, quotes
+
+
+def _fetch_sector_quotes(sector, crumb, cookies):
+    total, quotes = _fetch_sector_page(sector, 0, crumb, cookies)
+    for offset in range(SCREENER_PAGE_SIZE, total, SCREENER_PAGE_SIZE):
+        unused_total, page_quotes = _fetch_sector_page(sector, offset, crumb, cookies)
+        quotes.extend(page_quotes)
+    if len(quotes) < total:
+        raise MarketDataError('Yahoo Finance returned incomplete sector-ranking data.')
+    return {'name': sector, 'total': total, 'quotes': quotes}
+
+
+def _sector_stock(quote_data):
+    symbol = quote_data.get('symbol')
+    market_cap = _finite_number(quote_data.get('marketCap'))
+    price = _finite_number(quote_data.get('regularMarketPrice'))
+    if (
+            not isinstance(symbol, str)
+            or not symbol.endswith('.NS')
+            or market_cap is None
+            or market_cap <= 0
+            or price is None
+            or price <= 0
+    ):
+        return None
+
+    change_percent = _finite_number(quote_data.get('regularMarketChangePercent'))
+    previous_close = _finite_number(quote_data.get('regularMarketPreviousClose'))
+    if change_percent is None and previous_close and previous_close > 0:
+        change_percent = (price - previous_close) / previous_close * 100
+    if change_percent is None:
+        change_percent = 0
+    return {
+        'symbol': symbol,
+        'company_name': (
+            quote_data.get('longName')
+            or quote_data.get('shortName')
+            or symbol
+        ),
+        'price': price,
+        'change_percent': change_percent,
+        'change_positive': change_percent >= 0,
+        'market_cap': int(market_cap),
+        'market_cap_crore': market_cap / 10000000,
+    }
+
+
+def _rank_sector_snapshots(snapshots):
+    ranked_sectors = []
+    for snapshot in snapshots:
+        market_cap = 0
+        covered = 0
+        stocks = []
+        for quote_data in snapshot['quotes']:
+            cap = _finite_number(quote_data.get('marketCap'))
+            if cap is not None and cap > 0:
+                market_cap += cap
+                covered += 1
+            stock = _sector_stock(quote_data)
+            if stock is not None:
+                stocks.append(stock)
+        stocks.sort(key=lambda stock: stock['market_cap'], reverse=True)
+        if market_cap <= 0:
+            continue
+        ranked_sectors.append({
+            'name': snapshot['name'],
+            'market_cap': int(market_cap),
+            'market_cap_crore': market_cap / 10000000,
+            'market_cap_coverage': '{}/{}'.format(covered, snapshot['total']),
+            'stock_count': snapshot['total'],
+            'stocks': stocks[:5],
+        })
+    ranked_sectors.sort(key=lambda sector: sector['market_cap'], reverse=True)
+    for rank, sector in enumerate(ranked_sectors, start=1):
+        sector['rank'] = rank
+    return ranked_sectors[:5]
+
+
+def get_sector_rankings():
+    cache_key = 'market-sector-rankings:india:nse'
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    crumb, cookies = _yahoo_screener_session()
+    with ThreadPoolExecutor(max_workers=5) as executor:
+        snapshots = list(executor.map(
+            lambda sector: _fetch_sector_quotes(sector, crumb, cookies),
+            YAHOO_SECTORS,
+        ))
+    sectors = _rank_sector_snapshots(snapshots)
+    if len(sectors) < 5 or any(len(sector['stocks']) < 5 for sector in sectors):
+        raise MarketDataError('Yahoo Finance returned too few sector leaders to build the dashboard.')
+    result = {
+        'sectors': sectors,
+        'updated_at': datetime.utcnow().strftime('%b %d, %Y %H:%M UTC'),
+    }
+    cache.set(cache_key, result, SECTOR_CACHE_SECONDS)
+    return result
 
 
 def _build_dashboard(snapshot):

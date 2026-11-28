@@ -63,6 +63,45 @@
             </article>
         </section>
 
+        <section class="panel sectors-panel" aria-labelledby="sector-heading">
+            <div class="panel-heading sectors-heading">
+                <div>
+                    <p class="eyebrow">INDIA · NSE EQUITIES</p>
+                    <h3 id="sector-heading">Top 5 sectors by market capitalization</h3>
+                    <p class="panel-subtitle">Five largest listed companies in each sector · Yahoo Finance sector classifications</p>
+                </div>
+                <span class="sector-updated">Ranked <span id="sector-as-of">{% if dashboard.updated_at %}{{ dashboard.updated_at }}{% else %}not available{% endif %}</span></span>
+            </div>
+            <p id="sector-error" class="sector-error" {% if not dashboard.sector_error %}hidden{% endif %}>{{ dashboard.sector_error }}</p>
+            <div id="sector-groups" class="sector-grid" {% if not dashboard.sectors %}hidden{% endif %}>
+                {% for sector in dashboard.sectors %}
+                <article class="sector-card">
+                    <div class="sector-card-heading">
+                        <span class="sector-rank">0{{ sector.rank }}</span>
+                        <div>
+                            <h4>{{ sector.name }}</h4>
+                            <p title="Market-cap coverage {{ sector.market_cap_coverage }}">₹{{ sector.market_cap_crore|floatformat:0|intcomma }} Cr · {{ sector.stock_count|intcomma }} listed</p>
+                        </div>
+                    </div>
+                    <ol class="sector-stock-list">
+                        {% for stock in sector.stocks %}
+                        <li>
+                            <span class="sector-stock-name"><strong>{{ stock.company_name }}</strong><small>{{ stock.symbol }}</small></span>
+                            <span class="sector-stock-metrics">
+                                <strong>₹{{ stock.price|floatformat:2 }}</strong>
+                                <small class="{% if stock.change_positive %}positive{% else %}negative{% endif %}">{% if stock.change_positive %}+{% endif %}{{ stock.change_percent|floatformat:2 }}%</small>
+                                <small class="stock-market-cap">₹{{ stock.market_cap_crore|floatformat:0|intcomma }} Cr</small>
+                            </span>
+                        </li>
+                        {% endfor %}
+                    </ol>
+                </article>
+                {% endfor %}
+            </div>
+            <p id="sector-empty" class="sector-empty" {% if dashboard.sectors or dashboard.sector_error %}hidden{% endif %}>Sector rankings are not available right now.</p>
+            <p class="sector-footnote">Sector totals and stock order use reported market capitalization; quotes may be delayed. Rankings refresh every five minutes.</p>
+        </section>
+
         <section class="analysis-grid">
             <article class="panel price-panel">
                 <div class="panel-heading">
