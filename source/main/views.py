@@ -1,7 +1,8 @@
 import csv
+import re
 
 from django.conf import settings
-from django.http import HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.views.generic import TemplateView
 
@@ -17,10 +18,20 @@ EXPORT_COLUMNS = (
     'Volume',
     'Estimated Turnover (Lacs)',
 )
+NSE_SYMBOL_PATTERN = re.compile(r'^[A-Za-z0-9&-]+\.NS$')
 
 
-def _dashboard_or_error():
-    return get_live_dashboard(settings.MARKET_SYMBOL)
+def _dashboard_or_error(symbol=None):
+    return get_live_dashboard(symbol or settings.MARKET_SYMBOL)
+
+
+def _request_symbol(request):
+    symbol = request.GET.get('symbol')
+    if not symbol:
+        return settings.MARKET_SYMBOL
+    if not NSE_SYMBOL_PATTERN.fullmatch(symbol):
+        raise MarketDataError('Select a valid NSE-listed stock symbol.')
+    return symbol.upper()
 
 
 def _sector_rankings_or_error():
@@ -31,29 +42,38 @@ def _sector_rankings_or_error():
 
 
 def index(request):
-    try:
-        dashboard = _dashboard_or_error()
-    except MarketDataError as error:
-        return render(request, 'main/index.html', {'data_error': str(error)})
     sector_data, sector_error = _sector_rankings_or_error()
-    template_dashboard = dict(dashboard)
-    template_dashboard.pop('export_rows', None)
-    template_dashboard.update(sector_data)
-    template_dashboard['sector_error'] = sector_error
-    return render(request, 'main/index.html', {'dashboard': template_dashboard})
+    sector_data['sector_error'] = sector_error
+    return render(request, 'main/sector_overview.html', sector_data)
+
+
+def stock_detail(request, symbol):
+    if not NSE_SYMBOL_PATTERN.fullmatch(symbol):
+        raise Http404('Stock not found.')
+    try:
+        dashboard = _dashboard_or_error(symbol.upper())
+    except MarketDataError as error:
+        return render(
+            request,
+            'main/index.html',
+            {'data_error': str(error), 'symbol': symbol},
+            status=503,
+        )
+    return render(request, 'main/index.html', {'dashboard': dashboard})
 
 
 def market_data_api(request):
     try:
-        dashboard = _dashboard_or_error()
+        symbol = _request_symbol(request)
+    except MarketDataError as error:
+        return JsonResponse({'error': str(error)}, status=400)
+    try:
+        dashboard = _dashboard_or_error(symbol)
     except MarketDataError as error:
         return JsonResponse({'error': str(error)}, status=503)
 
     response_data = dict(dashboard)
     response_data.pop('export_rows', None)
-    sector_data, sector_error = _sector_rankings_or_error()
-    response_data.update(sector_data)
-    response_data['sector_error'] = sector_error
     response = JsonResponse(response_data)
     response['Cache-Control'] = 'no-store'
     return response
@@ -61,7 +81,11 @@ def market_data_api(request):
 
 def export_market_data(request):
     try:
-        dashboard = _dashboard_or_error()
+        symbol = _request_symbol(request)
+    except MarketDataError as error:
+        return HttpResponse(str(error), status=400, content_type='text/plain')
+    try:
+        dashboard = _dashboard_or_error(symbol)
     except MarketDataError as error:
         return HttpResponse(str(error), status=503, content_type='text/plain')
 

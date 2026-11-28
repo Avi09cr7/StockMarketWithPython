@@ -20,9 +20,6 @@
     var selectedRange = '22';
     var refreshButton = document.getElementById('refresh-data');
     var updateStatus = document.getElementById('update-status');
-    var sectorContainer = document.getElementById('sector-groups');
-    var sectorError = document.getElementById('sector-error');
-    var sectorEmpty = document.getElementById('sector-empty');
 
     function svgNode(name, attributes, text) {
         var node = document.createElementNS(svgNamespace, name);
@@ -182,72 +179,6 @@
         applySearch();
     }
 
-    function renderSectors(sectors, error) {
-        while (sectorContainer.firstChild) {
-            sectorContainer.removeChild(sectorContainer.firstChild);
-        }
-        sectorError.textContent = error || '';
-        sectorError.hidden = !error;
-        sectorContainer.hidden = !sectors.length;
-        sectorEmpty.hidden = Boolean(error) || Boolean(sectors.length);
-
-        sectors.forEach(function (sector) {
-            var card = document.createElement('article');
-            card.className = 'sector-card';
-            var heading = document.createElement('div');
-            heading.className = 'sector-card-heading';
-            var rank = document.createElement('span');
-            rank.className = 'sector-rank';
-            rank.textContent = sector.rank < 10 ? '0' + sector.rank : String(sector.rank);
-            var headingText = document.createElement('div');
-            var title = document.createElement('h4');
-            title.textContent = sector.name;
-            var summary = document.createElement('p');
-            summary.textContent = '₹' + number(sector.market_cap_crore, 0) + ' Cr · ' +
-                new Intl.NumberFormat('en-IN').format(sector.stock_count) + ' listed';
-            summary.title = 'Market-cap coverage ' + sector.market_cap_coverage;
-            headingText.appendChild(title);
-            headingText.appendChild(summary);
-            heading.appendChild(rank);
-            heading.appendChild(headingText);
-            card.appendChild(heading);
-
-            var list = document.createElement('ol');
-            list.className = 'sector-stock-list';
-            sector.stocks.forEach(function (stock) {
-                var row = document.createElement('li');
-                var identity = document.createElement('span');
-                identity.className = 'sector-stock-name';
-                var company = document.createElement('strong');
-                company.textContent = stock.company_name;
-                var symbol = document.createElement('small');
-                symbol.textContent = stock.symbol;
-                identity.appendChild(company);
-                identity.appendChild(symbol);
-
-                var metrics = document.createElement('span');
-                metrics.className = 'sector-stock-metrics';
-                var price = document.createElement('strong');
-                price.textContent = '₹' + number(stock.price, 2);
-                var change = document.createElement('small');
-                change.className = stock.change_positive ? 'positive' : 'negative';
-                change.textContent = (stock.change_positive ? '+' : '') +
-                    number(stock.change_percent, 2) + '%';
-                var marketCap = document.createElement('small');
-                marketCap.className = 'stock-market-cap';
-                marketCap.textContent = '₹' + number(stock.market_cap_crore, 0) + ' Cr';
-                metrics.appendChild(price);
-                metrics.appendChild(change);
-                metrics.appendChild(marketCap);
-                row.appendChild(identity);
-                row.appendChild(metrics);
-                list.appendChild(row);
-            });
-            card.appendChild(list);
-            sectorContainer.appendChild(card);
-        });
-    }
-
     function updateDashboard(nextDashboard) {
         dashboard = nextDashboard;
         records = dashboard.chart_rows;
@@ -275,6 +206,15 @@
         document.getElementById('model-signal').className = 'signal-badge signal-' + dashboard.model.signal_type;
         document.getElementById('model-buy').textContent = '₹' + number(dashboard.model.buy_reference, 2);
         document.getElementById('model-sell').textContent = '₹' + number(dashboard.model.sell_scenario, 2);
+        document.getElementById('model-buy-timing').textContent = dashboard.model.signal_type === 'positive'
+            ? 'Model signal is bullish'
+            : 'No buy trigger · ' + dashboard.model.signal.toLowerCase();
+        document.getElementById('model-buy-guidance').textContent =
+            dashboard.model.signal_type === 'positive'
+                ? 'Entry reference is the latest quote above. Reassess the signal before acting.'
+                : 'Wait for a bullish signal; the entry reference is not an instruction.';
+        document.getElementById('model-sell-timing').textContent =
+            'Model horizon: next ' + dashboard.model.horizon_sessions + ' sessions';
         document.getElementById('model-return').textContent =
             (dashboard.model.projected_return_percent > 0 ? '+' : '') +
             number(dashboard.model.projected_return_percent, 2) + '% projected';
@@ -288,11 +228,9 @@
             element.textContent = dashboard.as_of;
         });
         document.getElementById('record-count').textContent = String(dashboard.record_count);
-        document.getElementById('sector-as-of').textContent = dashboard.updated_at || 'not available';
         document.querySelector('.records-heading .panel-subtitle').textContent = 'Source checks passed · ' +
             dashboard.record_count + ' daily records · ' + dashboard.first_date + ' – ' + dashboard.last_date;
         renderRows(dashboard.market_rows);
-        renderSectors(dashboard.sectors || [], dashboard.sector_error);
         applyChartRange();
         updateStatus.textContent = 'Updated ' + dashboard.as_of;
     }
@@ -335,7 +273,6 @@
     searchInput.addEventListener('input', applySearch);
     refreshButton.addEventListener('click', refreshData);
     renderRows(dashboard.market_rows);
-    renderSectors(dashboard.sectors || [], dashboard.sector_error);
     applyChartRange();
     window.setInterval(function () {
         if (!document.hidden && !refreshButton.disabled) {

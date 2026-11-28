@@ -11,6 +11,7 @@ A Django market-analytics dashboard that combines Yahoo Finance daily history, c
 - A dependency-free ridge-regression scenario based on lagged price returns, moving averages, volatility, and volume.
 - Chronological holdout directional accuracy and mean absolute return error, with overlapping training/test target windows excluded.
 - Default sector overview ranks Indian NSE listings in Yahoo Finance's 11 sector classifications by aggregate reported market capitalization, then shows the five largest stocks in each of the top five sectors.
+- The homepage is a focused directory of those 25 stocks. Selecting a stock opens its own live detail page with history, buy-at and sell-at model references, signal-based entry timing, and a five-session exit horizon.
 
 ## Data and model limitations
 
@@ -48,9 +49,9 @@ python source/manage.py check
 ## Project layout
 
 - `source/main/market_data.py` — Yahoo Finance client, schema validation, caching, and model/backtest.
-- `source/main/views.py` — dashboard, JSON refresh endpoint, and CSV export.
+- `source/main/views.py` — sector homepage, stock detail, JSON refresh endpoint, and CSV export.
 - `source/main/tests.py` — offline provider, model, API, and export tests.
-- `source/content/templates/main/` — dashboard and application templates.
+- `source/content/templates/main/` — sector homepage, stock detail, and application templates.
 - `source/content/assets/` — dashboard styling and browser-side chart interactions.
 
 This is a prototype, not a production market-data platform. Production use would require a supported market-data agreement, robust observability, security and access controls, model governance, and a broader walk-forward evaluation.

@@ -8,6 +8,7 @@ from django.test import RequestFactory, SimpleTestCase
 
 from .market_data import (
     MarketDataError,
+    _build_dashboard,
     _chart_url,
     _parse_chart_response,
     _rank_sector_snapshots,
@@ -156,21 +157,28 @@ class MarketDataTests(SimpleTestCase):
             'market_rows': [],
             'export_rows': [{'date_iso': '2024-01-01'}],
         }
-        with patch('main.views._dashboard_or_error', return_value=dashboard), patch(
-                'main.views._sector_rankings_or_error',
-                return_value=(
-                    {'sectors': [], 'updated_at': 'Today'},
-                    'Yahoo Finance sector rankings are temporarily unavailable.',
-                ),
-        ):
-            response = market_data_api(self.request_factory.get('/market-data/api/'))
+        with patch('main.views._dashboard_or_error', return_value=dashboard) as get_dashboard:
+            response = market_data_api(
+                self.request_factory.get('/market-data/api/?symbol=TATASTEEL.NS')
+            )
 
         self.assertEqual(response.status_code, 200)
         data = json.loads(response.content.decode('utf-8'))
         self.assertNotIn('export_rows', data)
-        self.assertEqual(data['updated_at'], 'Today')
-        self.assertIn('sector rankings', data['sector_error'])
+        self.assertNotIn('sectors', data)
+        get_dashboard.assert_called_once_with('TATASTEEL.NS')
         self.assertEqual(response['Cache-Control'], 'no-store')
+
+    def test_api_rejects_non_nse_symbols(self):
+        response = market_data_api(
+            self.request_factory.get('/market-data/api/?symbol=../../invalid')
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn(
+            'valid NSE-listed',
+            json.loads(response.content.decode('utf-8'))['error'],
+        )
 
     def test_live_api_reports_provider_failure(self):
         with patch(
@@ -204,3 +212,55 @@ class MarketDataTests(SimpleTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('Date,Open,High,Low,Close,Volume,Estimated Turnover (Lacs)', content)
         self.assertIn('2024-01-01,10,12,9,11,100,0.01', content)
+
+    def test_homepage_contains_only_five_stock_links_for_each_sector(self):
+        sectors = []
+        for sector_rank in range(1, 6):
+            sectors.append({
+                'rank': sector_rank,
+                'name': 'Sector {}'.format(sector_rank),
+                'market_cap_crore': 1000,
+                'market_cap_coverage': '5/5',
+                'stock_count': 5,
+                'stocks': [{
+                    'symbol': 'TEST{}{}.NS'.format(sector_rank, stock_rank),
+                    'company_name': 'Test Company {}'.format(stock_rank),
+                    'price': 100,
+                    'change_percent': 0.5,
+                    'change_positive': True,
+                    'market_cap_crore': 100,
+                } for stock_rank in range(5)],
+            })
+        with patch(
+                'main.views._sector_rankings_or_error',
+                return_value=({'sectors': sectors, 'updated_at': 'Today'}, None),
+        ):
+            response = self.client.get('/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content.count(b'class="sector-stock-link"'), 25)
+        self.assertNotIn(b'Historical performance', response.content)
+        self.assertNotIn(b'Recent trading activity', response.content)
+
+    def test_stock_detail_shows_model_buy_and_sell_timing(self):
+        rows = synthetic_rows()
+        dashboard = _build_dashboard({
+            'symbol': 'TATASTEEL.NS',
+            'company_name': 'Tata Steel Limited',
+            'exchange': 'NSE',
+            'currency': 'INR',
+            'price': rows[-1]['close'],
+            'change_percent': 0.5,
+            'as_of': 'Nov 27, 2026 03:29 PM IST',
+            'market_state': 'CLOSED',
+            'rows': rows,
+        })
+        with patch('main.views._dashboard_or_error', return_value=dashboard):
+            response = self.client.get('/stocks/TATASTEEL.NS/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Buy timing')
+        self.assertContains(response, 'Sell timing')
+        self.assertContains(response, 'Model horizon: next 5 sessions')
+        self.assertContains(response, '?symbol=TATASTEEL.NS')
+        self.assertContains(response, 'Modelled sell-at scenario')

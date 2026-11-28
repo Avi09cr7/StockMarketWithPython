@@ -3,11 +3,12 @@
 
 {% block content %}
 <main class="market-dashboard">
+    <a class="back-to-sectors" href="{% url 'index' %}">← All NSE sectors and stocks</a>
     <div class="dashboard-heading">
         <div>
-            <p class="eyebrow">MARKET INTELLIGENCE <span class="eyebrow-dot"></span> {{ dashboard.exchange|upper }} · INDIA</p>
-            <h1>Market overview</h1>
-            <p class="dashboard-subtitle">Live market context, transparent model scenarios, and recent trading activity.</p>
+            <p class="eyebrow">MARKET INTELLIGENCE <span class="eyebrow-dot"></span> {{ dashboard.exchange|upper }} · STOCK DETAIL</p>
+            <h1>Stock detail</h1>
+            <p class="dashboard-subtitle">Live price history and a transparent five-session model scenario.</p>
         </div>
         <div class="quote-status">
             <div class="dataset-badge"><span class="status-dot"></span><span id="market-state">{{ dashboard.market_state }}</span></div>
@@ -63,45 +64,6 @@
             </article>
         </section>
 
-        <section class="panel sectors-panel" aria-labelledby="sector-heading">
-            <div class="panel-heading sectors-heading">
-                <div>
-                    <p class="eyebrow">INDIA · NSE EQUITIES</p>
-                    <h3 id="sector-heading">Top 5 sectors by market capitalization</h3>
-                    <p class="panel-subtitle">Five largest listed companies in each sector · Yahoo Finance sector classifications</p>
-                </div>
-                <span class="sector-updated">Ranked <span id="sector-as-of">{% if dashboard.updated_at %}{{ dashboard.updated_at }}{% else %}not available{% endif %}</span></span>
-            </div>
-            <p id="sector-error" class="sector-error" {% if not dashboard.sector_error %}hidden{% endif %}>{{ dashboard.sector_error }}</p>
-            <div id="sector-groups" class="sector-grid" {% if not dashboard.sectors %}hidden{% endif %}>
-                {% for sector in dashboard.sectors %}
-                <article class="sector-card">
-                    <div class="sector-card-heading">
-                        <span class="sector-rank">0{{ sector.rank }}</span>
-                        <div>
-                            <h4>{{ sector.name }}</h4>
-                            <p title="Market-cap coverage {{ sector.market_cap_coverage }}">₹{{ sector.market_cap_crore|floatformat:0|intcomma }} Cr · {{ sector.stock_count|intcomma }} listed</p>
-                        </div>
-                    </div>
-                    <ol class="sector-stock-list">
-                        {% for stock in sector.stocks %}
-                        <li>
-                            <span class="sector-stock-name"><strong>{{ stock.company_name }}</strong><small>{{ stock.symbol }}</small></span>
-                            <span class="sector-stock-metrics">
-                                <strong>₹{{ stock.price|floatformat:2 }}</strong>
-                                <small class="{% if stock.change_positive %}positive{% else %}negative{% endif %}">{% if stock.change_positive %}+{% endif %}{{ stock.change_percent|floatformat:2 }}%</small>
-                                <small class="stock-market-cap">₹{{ stock.market_cap_crore|floatformat:0|intcomma }} Cr</small>
-                            </span>
-                        </li>
-                        {% endfor %}
-                    </ol>
-                </article>
-                {% endfor %}
-            </div>
-            <p id="sector-empty" class="sector-empty" {% if dashboard.sectors or dashboard.sector_error %}hidden{% endif %}>Sector rankings are not available right now.</p>
-            <p class="sector-footnote">Sector totals and stock order use reported market capitalization; quotes may be delayed. Rankings refresh every five minutes.</p>
-        </section>
-
         <section class="analysis-grid">
             <article class="panel price-panel">
                 <div class="panel-heading">
@@ -146,6 +108,26 @@
                         <small id="model-return">{% if dashboard.model.projected_return_percent > 0 %}+{% endif %}{{ dashboard.model.projected_return_percent|floatformat:2 }}% projected</small>
                     </div>
                 </div>
+                <div class="trade-timing">
+                    <div>
+                        <span>Buy timing</span>
+                        {% if dashboard.model.signal_type == 'positive' %}
+                        <strong id="model-buy-timing">Model signal is bullish</strong>
+                        <small id="model-buy-guidance">Entry reference is the latest quote above. Reassess the signal before acting.</small>
+                        {% elif dashboard.model.signal_type == 'negative' %}
+                        <strong id="model-buy-timing">No buy trigger · bearish scenario</strong>
+                        <small id="model-buy-guidance">Wait for the model signal to turn bullish; the entry reference is not an instruction.</small>
+                        {% else %}
+                        <strong id="model-buy-timing">No buy trigger · neutral scenario</strong>
+                        <small id="model-buy-guidance">Wait for a clearer bullish signal; the entry reference is not an instruction.</small>
+                        {% endif %}
+                    </div>
+                    <div>
+                        <span>Sell timing</span>
+                        <strong id="model-sell-timing">Model horizon: next {{ dashboard.model.horizon_sessions }} sessions</strong>
+                        <small>If entered, monitor the sell-at scenario above and reassess at the horizon if it is not reached.</small>
+                    </div>
+                </div>
                 <div class="backtest-box">
                     <strong>Chronological holdout</strong>
                     <div><span>Directional accuracy</span><b id="model-accuracy">{{ dashboard.model.backtest_directional_accuracy|floatformat:1 }}%</b></div>
@@ -165,12 +147,12 @@
                 </div>
                 <div class="table-actions">
                     <span id="update-status" class="update-status" aria-live="polite">Updated {{ dashboard.as_of }}</span>
-                    <button id="refresh-data" class="export-button refresh-button" type="button" data-url="{% url 'market_data_api' %}">Refresh</button>
+                    <button id="refresh-data" class="export-button refresh-button" type="button" data-url="{% url 'market_data_api' %}?symbol={{ dashboard.symbol|urlencode }}">Refresh</button>
                     <label class="table-search">
                         <span class="visually-hidden">Search market records</span>
                         <input id="record-search" type="search" placeholder="Search date…" autocomplete="off">
                     </label>
-                    <a class="export-button" href="{% url 'market_data_export' %}"><span aria-hidden="true">↓</span> Export CSV</a>
+                    <a class="export-button" href="{% url 'market_data_export' %}?symbol={{ dashboard.symbol|urlencode }}"><span aria-hidden="true">↓</span> Export CSV</a>
                 </div>
             </div>
             <div class="table-scroll">
