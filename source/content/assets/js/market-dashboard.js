@@ -134,6 +134,7 @@
     var searchInput = document.getElementById('record-search');
     var tableRows = Array.prototype.slice.call(document.querySelectorAll('#record-rows tr'));
     var emptySearch = document.getElementById('empty-search');
+    var visibleRecordCount = document.getElementById('visible-record-count');
     searchInput.addEventListener('input', function () {
         var query = searchInput.value.trim().toLowerCase();
         var visibleCount = 0;
@@ -144,6 +145,7 @@
                 visibleCount += 1;
             }
         });
+        visibleRecordCount.textContent = String(visibleCount);
         emptySearch.hidden = visibleCount > 0;
     });
 

@@ -275,7 +275,7 @@ a { color: inherit; }
 @media (max-width: 680px) {
     .app-header { height: auto; min-height: 62px; flex-wrap: wrap; gap: 0 18px; padding: 12px 5%; }
     .brand-lockup { margin-right: auto; }
-    .app-nav { order: 3; width: 100%; height: 36px; gap: 22px; }
+    .app-nav { order: 3; flex: 0 0 100%; width: 100%; height: 36px; gap: 22px; }
     .app-nav a { font-size: 11px; }
     .header-actions { gap: 12px; }
     .header-actions .language-link { display: none; }

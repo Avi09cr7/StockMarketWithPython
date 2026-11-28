@@ -137,7 +137,7 @@
                 </table>
                 <p id="empty-search" class="empty-search" hidden>No records match that date.</p>
             </div>
-            <div class="table-footer">Showing <strong>{{ record_count }}</strong> historical sessions · Most recent first</div>
+            <div class="table-footer">Showing <strong id="visible-record-count">{{ record_count }}</strong> historical sessions · Most recent first</div>
         </section>
         {{ chart_rows|json_script:"market-chart-data" }}
     {% endif %}
