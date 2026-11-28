@@ -3,12 +3,13 @@ from django.conf import settings
 from django.urls import path, include
 from django.conf.urls.static import static
 
-from main.views import ChangeLanguageView, export_market_data, index
+from main.views import ChangeLanguageView, export_market_data, index, market_data_api
 
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('', index, name='index'),
+    path('market-data/api/', market_data_api, name='market_data_api'),
     path('market-data/export/', export_market_data, name='market_data_export'),
 
     path('i18n/', include('django.conf.urls.i18n')),

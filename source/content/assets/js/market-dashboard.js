@@ -2,16 +2,24 @@
     'use strict';
 
     var chartElement = document.getElementById('price-chart');
-    var dataElement = document.getElementById('market-chart-data');
+    var dataElement = document.getElementById('market-dashboard-data');
     if (!chartElement || !dataElement) {
         return;
     }
 
-    var records = JSON.parse(dataElement.textContent);
+    var dashboard = JSON.parse(dataElement.textContent);
+    var records = dashboard.chart_rows;
     var svgNamespace = 'http://www.w3.org/2000/svg';
     var chartStart = document.getElementById('chart-start');
     var chartEnd = document.getElementById('chart-end');
     var volumeElement = document.getElementById('volume-chart');
+    var tableBody = document.getElementById('record-rows');
+    var searchInput = document.getElementById('record-search');
+    var emptySearch = document.getElementById('empty-search');
+    var visibleRecordCount = document.getElementById('visible-record-count');
+    var selectedRange = '22';
+    var refreshButton = document.getElementById('refresh-data');
+    var updateStatus = document.getElementById('update-status');
 
     function svgNode(name, attributes, text) {
         var node = document.createElementNS(svgNamespace, name);
@@ -30,6 +38,13 @@
             month: 'short',
             timeZone: 'UTC'
         }).format(new Date(value + 'T00:00:00Z'));
+    }
+
+    function number(value, decimals) {
+        return new Intl.NumberFormat('en-IN', {
+            minimumFractionDigits: decimals,
+            maximumFractionDigits: decimals
+        }).format(value);
     }
 
     function drawChart(selectedRecords) {
@@ -75,7 +90,7 @@
                 y: y + 4,
                 'text-anchor': 'end',
                 class: 'chart-axis-label'
-            }, '₹' + labelValue.toFixed(2)));
+            }, '₹' + number(labelValue, 2)));
         }
 
         var points = selectedRecords.map(function (record, index) {
@@ -100,7 +115,7 @@
                 r: selectedRecords.length < 10 ? 4 : 2.5,
                 class: 'chart-point'
             });
-            marker.appendChild(svgNode('title', {}, readableDate(point.record.date) + ' · ₹' + point.record.close.toFixed(2)));
+            marker.appendChild(svgNode('title', {}, readableDate(point.record.date) + ' · ₹' + number(point.record.close, 2)));
             chartElement.appendChild(marker);
         });
 
@@ -117,28 +132,15 @@
         chartEnd.textContent = readableDate(selectedRecords[selectedRecords.length - 1].date);
     }
 
-    document.querySelectorAll('.range-switch button').forEach(function (button) {
-        button.addEventListener('click', function () {
-            document.querySelectorAll('.range-switch button').forEach(function (item) {
-                item.classList.remove('selected');
-                item.setAttribute('aria-pressed', 'false');
-            });
-            button.classList.add('selected');
-            button.setAttribute('aria-pressed', 'true');
-            var range = button.getAttribute('data-range');
-            var visibleRecords = range === 'all' ? records : records.slice(-Number(range));
-            drawChart(visibleRecords);
-        });
-    });
+    function applyChartRange() {
+        var visibleRecords = selectedRange === 'all' ? records : records.slice(-Number(selectedRange));
+        drawChart(visibleRecords);
+    }
 
-    var searchInput = document.getElementById('record-search');
-    var tableRows = Array.prototype.slice.call(document.querySelectorAll('#record-rows tr'));
-    var emptySearch = document.getElementById('empty-search');
-    var visibleRecordCount = document.getElementById('visible-record-count');
-    searchInput.addEventListener('input', function () {
+    function applySearch() {
         var query = searchInput.value.trim().toLowerCase();
         var visibleCount = 0;
-        tableRows.forEach(function (row) {
+        Array.prototype.forEach.call(tableBody.querySelectorAll('tr'), function (row) {
             var matches = row.getAttribute('data-date').indexOf(query) !== -1;
             row.hidden = !matches;
             if (matches) {
@@ -147,7 +149,125 @@
         });
         visibleRecordCount.textContent = String(visibleCount);
         emptySearch.hidden = visibleCount > 0;
+    }
+
+    function renderRows(rows) {
+        while (tableBody.firstChild) {
+            tableBody.removeChild(tableBody.firstChild);
+        }
+        rows.forEach(function (row) {
+            var tableRow = document.createElement('tr');
+            tableRow.setAttribute('data-date', row.date_display.toLowerCase() + ' ' + row.date_iso);
+            [
+                { value: row.date_display, className: 'table-date' },
+                { value: '₹' + number(row.open, 2) },
+                { value: '₹' + number(row.high, 2) },
+                { value: '₹' + number(row.low, 2) },
+                { value: '₹' + number(row.close, 2), className: 'table-close' },
+                { value: new Intl.NumberFormat('en-IN').format(row.volume) },
+                { value: number(row.turnover, 2) }
+            ].forEach(function (cellData) {
+                var cell = document.createElement('td');
+                cell.textContent = cellData.value;
+                if (cellData.className) {
+                    cell.className = cellData.className;
+                }
+                tableRow.appendChild(cell);
+            });
+            tableBody.appendChild(tableRow);
+        });
+        applySearch();
+    }
+
+    function updateDashboard(nextDashboard) {
+        dashboard = nextDashboard;
+        records = dashboard.chart_rows;
+        var positive = dashboard.change_positive;
+        var signedChange = (positive ? '+' : '') + number(dashboard.change_percent, 2) + '%';
+        var changeClass = positive ? 'positive' : 'negative';
+        document.getElementById('company-name').textContent = dashboard.company_name;
+        document.getElementById('market-symbol').textContent = dashboard.symbol;
+        document.getElementById('market-exchange').textContent = dashboard.exchange;
+        document.getElementById('market-state').textContent = dashboard.market_state;
+        document.getElementById('quote-as-of').textContent = dashboard.as_of;
+        document.getElementById('latest-price').textContent = '₹' + number(dashboard.price, 2);
+        document.getElementById('quote-change').textContent = signedChange + ' vs. previous close';
+        document.getElementById('quote-change').className = changeClass;
+        document.getElementById('metric-price').textContent = '₹' + number(dashboard.price, 2);
+        var metricChange = document.getElementById('metric-change');
+        metricChange.textContent = signedChange;
+        metricChange.className = 'metric-value ' + changeClass;
+        document.getElementById('metric-volume').textContent = new Intl.NumberFormat('en-IN', {
+            maximumFractionDigits: 0
+        }).format(dashboard.average_volume);
+        document.getElementById('metric-range').textContent = '₹' + number(dashboard.period_low, 2) +
+            ' — ₹' + number(dashboard.period_high, 2);
+        document.getElementById('model-signal').textContent = dashboard.model.signal;
+        document.getElementById('model-signal').className = 'signal-badge signal-' + dashboard.model.signal_type;
+        document.getElementById('model-buy').textContent = '₹' + number(dashboard.model.buy_reference, 2);
+        document.getElementById('model-sell').textContent = '₹' + number(dashboard.model.sell_scenario, 2);
+        document.getElementById('model-return').textContent =
+            (dashboard.model.projected_return_percent > 0 ? '+' : '') +
+            number(dashboard.model.projected_return_percent, 2) + '% projected';
+        document.getElementById('model-accuracy').textContent =
+            number(dashboard.model.backtest_directional_accuracy, 1) + '%';
+        document.getElementById('model-mae').textContent =
+            number(dashboard.model.backtest_mae_percent, 2) + '%';
+        document.getElementById('model-samples').textContent =
+            String(dashboard.model.backtest_samples);
+        document.querySelectorAll('.metric-timestamp').forEach(function (element) {
+            element.textContent = dashboard.as_of;
+        });
+        document.getElementById('record-count').textContent = String(dashboard.record_count);
+        document.querySelector('.panel-subtitle').textContent = 'Source checks passed · ' +
+            dashboard.record_count + ' daily records · ' + dashboard.first_date + ' – ' + dashboard.last_date;
+        renderRows(dashboard.market_rows);
+        applyChartRange();
+        updateStatus.textContent = 'Updated ' + dashboard.as_of;
+    }
+
+    function refreshData() {
+        refreshButton.disabled = true;
+        updateStatus.textContent = 'Refreshing market data…';
+        fetch(refreshButton.getAttribute('data-url'), {
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin'
+        }).then(function (response) {
+            return response.json().then(function (payload) {
+                if (!response.ok) {
+                    throw new Error(payload.error || 'Market data could not be refreshed.');
+                }
+                return payload;
+            });
+        }).then(function (payload) {
+            updateDashboard(payload);
+        }).catch(function (error) {
+            updateStatus.textContent = error.message || 'Market data refresh failed; showing the last successful snapshot.';
+        }).then(function () {
+            refreshButton.disabled = false;
+        });
+    }
+
+    document.querySelectorAll('.range-switch button').forEach(function (button) {
+        button.addEventListener('click', function () {
+            document.querySelectorAll('.range-switch button').forEach(function (item) {
+                item.classList.remove('selected');
+                item.setAttribute('aria-pressed', 'false');
+            });
+            button.classList.add('selected');
+            button.setAttribute('aria-pressed', 'true');
+            selectedRange = button.getAttribute('data-range');
+            applyChartRange();
+        });
     });
 
-    drawChart(records.slice(-22));
+    searchInput.addEventListener('input', applySearch);
+    refreshButton.addEventListener('click', refreshData);
+    renderRows(dashboard.market_rows);
+    applyChartRange();
+    window.setInterval(function () {
+        if (!document.hidden && !refreshButton.disabled) {
+            refreshData();
+        }
+    }, 60000);
 }());

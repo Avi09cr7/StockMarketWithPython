@@ -1,25 +1,27 @@
 # Northstar Market Intelligence
 
-A Django-based market analytics prototype for exploring historical securities data. The dashboard turns the included NSE Tata Steel BSL sample into a compact analyst workspace with price and liquidity indicators, a responsive historical chart, source-health checks, searchable daily records, and CSV export.
+A Django market-analytics dashboard that combines Yahoo Finance daily history, current quote metadata, an auditable five-session model scenario, chronological backtesting, searchable trading records, and CSV export.
 
-## What it demonstrates
+## Dashboard features
 
-- A market overview built from validated OHLC, volume, and turnover records.
-- Session return, sample-period price range, and average daily volume calculations.
-- An interactive price-and-volume chart with 1-week, 1-month, 3-month, and full-sample views.
-- A searchable daily market-data table and downloadable CSV export.
-- Basic data-quality safeguards for schema, numeric values, duplicate dates, and price ranges.
-- Existing Django account flows, including registration, sign-in, and profile management.
+- Daily OHLCV history, market state, quote timestamp, session change, average volume, and two-year high/low context.
+- Interactive price-and-volume chart with one-week, one-month, three-month, and full-history views.
+- Searchable recent trading records, with a CSV download of the complete fetched history.
+- Manual and periodic same-origin refresh; server-side responses are cached for 60 seconds.
+- A dependency-free ridge-regression scenario based on lagged price returns, moving averages, volatility, and volume.
+- Chronological holdout directional accuracy and mean absolute return error, with overlapping training/test target windows excluded.
 
-## Data notice
+## Data and model limitations
 
-The bundled `NSE-TATASTLBSL.csv` file is a small historical sample from 2018–2019. The dashboard labels it as historical and not live. It is an example dataset for analysis and software demonstration, not investment advice or a trading signal.
+The default symbol is `TATASTEEL.NS`. Set `MARKET_SYMBOL` in the environment to use a different Yahoo Finance symbol. The dashboard fetches two years of daily data from Yahoo Finance's unofficial chart endpoint; it does not use a paid or authenticated market-data feed. Quotes may be delayed, the endpoint can change, and the dashboard reports an explicit error rather than silently reverting to bundled historical data.
 
-The application currently reads the sample from `source/content/media/NSE-TATASTLBSL.csv`. Replace it with a CSV using the same column names and data types to explore another history. The `data/` directory also contains the original project datasets.
+The model's projected five-session return is a statistical scenario, not a price guarantee. The displayed buy-at reference is the latest available quote; the modelled sell-at price applies the estimated return to that reference. The signal is thresholded against holdout error. These outputs are illustrative, non-personalized information—not investment advice or a recommendation to transact. The application does not place trades.
+
+The backtest is a single chronological holdout, not a complete investment strategy simulation. Its metrics do not account for transaction costs, slippage, dividends, survivorship bias, or regime changes and do not establish future performance. Validate the feed, model, and deployment controls before using the prototype for company decisions.
 
 ## Run locally
 
-The project uses the dependency versions declared in `Pipfile` and expects a compatible Python environment.
+Install the dependencies declared in `Pipfile` in a compatible Python environment:
 
 ```bash
 pip install pipenv
@@ -29,17 +31,25 @@ python source/manage.py migrate
 python source/manage.py runserver
 ```
 
-Open `http://127.0.0.1:8000/` to view the dashboard. Run the focused market-data tests with:
+Open `http://127.0.0.1:8000/`. Optional ticker configuration:
+
+```bash
+MARKET_SYMBOL=MSFT python source/manage.py runserver
+```
+
+Run the focused market-data tests and Django checks with:
 
 ```bash
 python source/manage.py test main
+python source/manage.py check
 ```
 
 ## Project layout
 
-- `source/main/` — dashboard view, market-data validation, CSV export, and tests.
+- `source/main/market_data.py` — Yahoo Finance client, schema validation, caching, and model/backtest.
+- `source/main/views.py` — dashboard, JSON refresh endpoint, and CSV export.
+- `source/main/tests.py` — offline provider, model, API, and export tests.
 - `source/content/templates/main/` — dashboard and application templates.
 - `source/content/assets/` — dashboard styling and browser-side chart interactions.
-- `source/content/media/` — bundled historical sample data.
 
-This is a prototype, not a production market-data platform. A production deployment would need an authenticated and monitored market-data provider, operational database, access controls, observability, and deployment settings appropriate to its environment.
+This is a prototype, not a production market-data platform. Production use would require a supported market-data agreement, robust observability, security and access controls, model governance, and a broader walk-forward evaluation.

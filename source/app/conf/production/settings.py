@@ -8,6 +8,7 @@ CONTENT_DIR = os.path.join(BASE_DIR, 'content')
 SECRET_KEY = '3d305kajG5Jy8KBafCMpHwDIsNi0SqVaW'
 
 DEBUG = False
+MARKET_SYMBOL = os.environ.get('MARKET_SYMBOL', 'TATASTEEL.NS')
 ALLOWED_HOSTS = [
     'example.com',
 ]

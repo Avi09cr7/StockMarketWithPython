@@ -5,56 +5,61 @@
 <main class="market-dashboard">
     <div class="dashboard-heading">
         <div>
-            <p class="eyebrow">MARKET INTELLIGENCE <span class="eyebrow-dot"></span> NSE · INDIA</p>
+            <p class="eyebrow">MARKET INTELLIGENCE <span class="eyebrow-dot"></span> {{ dashboard.exchange|upper }} · INDIA</p>
             <h1>Market overview</h1>
-            <p class="dashboard-subtitle">A clear view of price action, liquidity, and data health.</p>
+            <p class="dashboard-subtitle">Live market context, transparent model scenarios, and recent trading activity.</p>
         </div>
-        <div class="dataset-badge"><span class="status-dot"></span> Historical sample · Not live</div>
+        <div class="quote-status">
+            <div class="dataset-badge"><span class="status-dot"></span><span id="market-state">{{ dashboard.market_state }}</span></div>
+            <span class="quote-source">Yahoo Finance · may be delayed</span>
+        </div>
     </div>
 
     {% if data_error %}
         <section class="data-error" role="alert">
-            <strong>Market data unavailable</strong>
+            <strong>Live market data unavailable</strong>
             <p>{{ data_error }}</p>
+            <a href="{% url 'index' %}">Try again</a>
         </section>
     {% else %}
         <section class="security-heading" aria-label="Selected security">
-            <div class="security-monogram">TS</div>
+            <div class="security-monogram">MI</div>
             <div>
-                <h2>Tata Steel BSL</h2>
-                <p>NSE: TATASTLBSL <span class="separator">/</span> Materials <span class="separator">/</span> INR</p>
+                <h2 id="company-name">{{ dashboard.company_name }}</h2>
+                <p><span id="market-symbol">{{ dashboard.symbol }}</span> <span class="separator">/</span> <span id="market-exchange">{{ dashboard.exchange }}</span> <span class="separator">/</span> {{ dashboard.currency }}</p>
             </div>
             <div class="latest-quote">
-                <span>Last recorded close</span>
-                <strong>₹{{ latest.close|floatformat:2 }}</strong>
-                <span class="{% if change_positive %}positive{% else %}negative{% endif %}">
-                    {% if change_positive %}+{% endif %}{{ change_percent|floatformat:2 }}% <span class="quote-period">vs. prior session</span>
+                <span>Latest available quote</span>
+                <strong id="latest-price">₹{{ dashboard.price|floatformat:2 }}</strong>
+                <span id="quote-change" class="{% if dashboard.change_positive %}positive{% else %}negative{% endif %}">
+                    {% if dashboard.change_positive %}+{% endif %}{{ dashboard.change_percent|floatformat:2 }}% <span class="quote-period">vs. previous close</span>
                 </span>
+                <span class="quote-timestamp">As of <span id="quote-as-of">{{ dashboard.as_of }}</span></span>
             </div>
         </section>
 
         <section class="metric-grid" aria-label="Key market metrics">
             <article class="metric-card">
-                <div class="metric-label">Latest close <span class="metric-icon">₹</span></div>
-                <div class="metric-value">₹{{ latest.close|floatformat:2 }}</div>
-                <div class="metric-foot">Recorded {{ latest.date_display }}</div>
+                <div class="metric-label">Latest quote <span class="metric-icon">₹</span></div>
+                <div id="metric-price" class="metric-value">₹{{ dashboard.price|floatformat:2 }}</div>
+                <div class="metric-foot">As of <span class="metric-timestamp">{{ dashboard.as_of }}</span></div>
             </article>
             <article class="metric-card">
                 <div class="metric-label">Session change <span class="metric-icon">↗</span></div>
-                <div class="metric-value {% if change_positive %}positive{% else %}negative{% endif %}">
-                    {% if change_positive %}+{% endif %}{{ change_percent|floatformat:2 }}%
+                <div id="metric-change" class="metric-value {% if dashboard.change_positive %}positive{% else %}negative{% endif %}">
+                    {% if dashboard.change_positive %}+{% endif %}{{ dashboard.change_percent|floatformat:2 }}%
                 </div>
-                <div class="metric-foot">Compared with previous close</div>
+                <div class="metric-foot">Versus previous close</div>
             </article>
             <article class="metric-card">
                 <div class="metric-label">Average daily volume <span class="metric-icon">▥</span></div>
-                <div class="metric-value">{{ average_volume|floatformat:0|intcomma }}</div>
-                <div class="metric-foot">Shares per session · sample period</div>
+                <div id="metric-volume" class="metric-value">{{ dashboard.average_volume|floatformat:0|intcomma }}</div>
+                <div class="metric-foot">Shares per session · last 20 sessions</div>
             </article>
             <article class="metric-card">
                 <div class="metric-label">Observed range <span class="metric-icon">↕</span></div>
-                <div class="metric-value">₹{{ period_low|floatformat:2 }} <span class="range-divider">—</span> ₹{{ period_high|floatformat:2 }}</div>
-                <div class="metric-foot">Low to high · sample period</div>
+                <div id="metric-range" class="metric-value">₹{{ dashboard.period_low|floatformat:2 }} <span class="range-divider">—</span> ₹{{ dashboard.period_high|floatformat:2 }}</div>
+                <div class="metric-foot">Low to high · 2-year history</div>
             </article>
         </section>
 
@@ -78,27 +83,37 @@
                 </div>
                 <div id="volume-chart" class="volume-chart" aria-hidden="true"></div>
                 <div class="chart-axis-caption"><span id="chart-start"></span><span id="chart-end"></span></div>
+                <div class="chart-footnote">Daily history from Yahoo Finance · 2-year window</div>
             </article>
 
-            <aside class="panel quality-panel">
+            <aside class="panel model-panel">
                 <div class="panel-heading">
                     <div>
-                        <p class="eyebrow">DATA OPERATIONS</p>
-                        <h3>Source health</h3>
+                        <p class="eyebrow">MODEL OUTPUT · 5 SESSIONS</p>
+                        <h3>Price scenarios</h3>
                     </div>
-                    <span class="validated-pill"><span class="status-dot"></span> Validated</span>
+                    <span id="model-signal" class="signal-badge signal-{{ dashboard.model.signal_type }}">{{ dashboard.model.signal }}</span>
                 </div>
-                <div class="quality-source">
-                    <span class="source-icon">CSV</span>
-                    <div><strong>NSE historical feed</strong><span>Local sample dataset</span></div>
+                <p class="model-summary">Regularized regression using lagged returns, moving averages, volatility, and volume.</p>
+                <div class="model-levels">
+                    <div>
+                        <span>Buy-at reference</span>
+                        <strong id="model-buy">₹{{ dashboard.model.buy_reference|floatformat:2 }}</strong>
+                        <small>Latest available quote</small>
+                    </div>
+                    <div>
+                        <span>Modelled sell-at scenario</span>
+                        <strong id="model-sell">₹{{ dashboard.model.sell_scenario|floatformat:2 }}</strong>
+                        <small id="model-return">{% if dashboard.model.projected_return_percent > 0 %}+{% endif %}{{ dashboard.model.projected_return_percent|floatformat:2 }}% projected</small>
+                    </div>
                 </div>
-                <div class="quality-list">
-                    <div><span>Records processed</span><strong>{{ record_count }}</strong></div>
-                    <div><span>Schema checks</span><strong class="quality-pass">Passed</strong></div>
-                    <div><span>Duplicate dates</span><strong>0</strong></div>
-                    <div><span>Coverage</span><strong>{{ first_date }} – {{ last_date }}</strong></div>
+                <div class="backtest-box">
+                    <strong>Chronological holdout</strong>
+                    <div><span>Directional accuracy</span><b id="model-accuracy">{{ dashboard.model.backtest_directional_accuracy|floatformat:1 }}%</b></div>
+                    <div><span>Return MAE</span><b id="model-mae">{{ dashboard.model.backtest_mae_percent|floatformat:2 }}%</b></div>
+                    <div><span>Test observations</span><b id="model-samples">{{ dashboard.model.backtest_samples }}</b></div>
                 </div>
-                <div class="quality-note">This project dataset is a historical example. It is not a real-time feed and should not be used for trading decisions.</div>
+                <p class="model-disclaimer">Illustrative, non-personalized model scenarios only. Not investment advice or a guarantee. No trades are placed. Yahoo quotes may be delayed.</p>
             </aside>
         </section>
 
@@ -106,9 +121,12 @@
             <div class="panel-heading records-heading">
                 <div>
                     <p class="eyebrow">MARKET DATA</p>
-                    <h3>Daily trading activity</h3>
+                    <h3>Recent trading activity</h3>
+                    <p class="panel-subtitle">Source checks passed · {{ dashboard.record_count }} daily records · {{ dashboard.first_date }} – {{ dashboard.last_date }}</p>
                 </div>
                 <div class="table-actions">
+                    <span id="update-status" class="update-status" aria-live="polite">Updated {{ dashboard.as_of }}</span>
+                    <button id="refresh-data" class="export-button refresh-button" type="button" data-url="{% url 'market_data_api' %}">Refresh</button>
                     <label class="table-search">
                         <span class="visually-hidden">Search market records</span>
                         <input id="record-search" type="search" placeholder="Search date…" autocomplete="off">
@@ -119,10 +137,10 @@
             <div class="table-scroll">
                 <table class="market-table">
                     <thead>
-                        <tr><th scope="col">Trading date</th><th scope="col">Open</th><th scope="col">High</th><th scope="col">Low</th><th scope="col">Close</th><th scope="col">Volume</th><th scope="col">Turnover (₹ Lacs)</th></tr>
+                        <tr><th scope="col">Trading date</th><th scope="col">Open</th><th scope="col">High</th><th scope="col">Low</th><th scope="col">Close</th><th scope="col">Volume</th><th scope="col">Estimated turnover (₹ Lacs)</th></tr>
                     </thead>
                     <tbody id="record-rows">
-                        {% for row in market_rows %}
+                        {% for row in dashboard.market_rows %}
                         <tr data-date="{{ row.date_display|lower }} {{ row.date_iso }}">
                             <td class="table-date">{{ row.date_display }}</td>
                             <td>₹{{ row.open|floatformat:2 }}</td>
@@ -137,9 +155,9 @@
                 </table>
                 <p id="empty-search" class="empty-search" hidden>No records match that date.</p>
             </div>
-            <div class="table-footer">Showing <strong id="visible-record-count">{{ record_count }}</strong> historical sessions · Most recent first</div>
+            <div class="table-footer">Showing <strong id="visible-record-count">{{ dashboard.market_rows|length }}</strong> of <strong id="record-count">{{ dashboard.record_count }}</strong> sessions · Most recent first <span class="table-footnote">Turnover is estimated from close × volume.</span></div>
         </section>
-        {{ chart_rows|json_script:"market-chart-data" }}
+        {{ dashboard|json_script:"market-dashboard-data" }}
     {% endif %}
 </main>
 {% endblock %}
